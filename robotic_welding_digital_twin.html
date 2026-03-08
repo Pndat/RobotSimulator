@@ -1,0 +1,181 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Robotic Welding Digital Twin</title>
+<style>
+:root{--bg:#f3f6fb;--card:#fff;--line:#d8e0ea;--text:#0f172a;--muted:#64748b;--ok:#15803d;--okbg:#dcfce7;--bad:#b91c1c;--badbg:#fee2e2;--warn:#b45309;--warnbg:#fef3c7;--shadow:0 6px 20px rgba(15,23,42,.08)}
+*{box-sizing:border-box} body{margin:0;font-family:Arial,Helvetica,sans-serif;background:var(--bg);color:var(--text)}
+.wrap{max-width:1500px;margin:0 auto;padding:18px} h1{margin:0 0 6px;font-size:32px}.sub{color:var(--muted);margin-bottom:18px}
+.grid{display:grid;gap:14px}.g5{grid-template-columns:repeat(5,1fr)}.g4{grid-template-columns:repeat(4,1fr)}.g3{grid-template-columns:repeat(3,1fr)}.g2{grid-template-columns:repeat(2,1fr)}
+.card{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:14px;box-shadow:var(--shadow)} .stat .lbl{font-size:12px;color:var(--muted)} .stat .val{font-size:24px;font-weight:700;margin-top:4px}
+.good{color:var(--ok)}.bad{color:var(--bad)}.warn{color:var(--warn)} .row{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:8px 0}.small{font-size:12px;color:var(--muted)}
+.btns{display:flex;gap:10px;flex-wrap:wrap} button{padding:10px 14px;border:1px solid #cbd5e1;border-radius:12px;background:#fff;cursor:pointer;font-weight:600}.primary{background:#111827;color:#fff;border-color:#111827}
+input[type=range]{width:100%} .progress{width:100%;height:16px;background:#e5e7eb;border-radius:999px;overflow:hidden}.bar{height:100%;background:#22c55e;width:0%}
+.tag{display:inline-block;padding:6px 10px;border-radius:999px;border:1px solid var(--line);font-size:12px;font-weight:700}.tag.ok{background:var(--okbg);color:var(--ok)}.tag.bad{background:var(--badbg);color:var(--bad)}.tag.warn{background:var(--warnbg);color:var(--warn)}
+.tableWrap{max-height:420px;overflow:auto;border:1px solid var(--line);border-radius:14px} table{width:100%;border-collapse:collapse;font-size:13px;background:#fff} th,td{padding:8px 10px;border-bottom:1px solid #eef2f7;text-align:left} th{position:sticky;top:0;background:#f8fafc}
+.alarm{padding:8px 10px;border-radius:12px;background:var(--badbg);color:var(--bad);margin:6px 0;font-size:14px}.okline{padding:8px 10px;border-radius:12px;background:var(--okbg);color:var(--ok);margin:6px 0;font-size:14px}
+.legend{display:flex;gap:10px;flex-wrap:wrap}.legend span{display:flex;align-items:center;gap:6px;font-size:12px}.dot{width:12px;height:12px;border-radius:50%}
+.planes{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}.plane{border:1px solid var(--line);border-radius:14px;padding:10px}.plane.active{outline:2px solid #94a3b8}.footer{font-size:12px;color:var(--muted);padding:10px 2px 30px}
+@media (max-width:1200px){.g5,.g4,.g3{grid-template-columns:1fr 1fr}} @media (max-width:780px){.g5,.g4,.g3,.g2,.planes{grid-template-columns:1fr}.wrap{padding:10px} h1{font-size:24px}}
+</style>
+</head>
+<body>
+<div class="wrap">
+<h1>Robotic Welding Digital Twin</h1>
+<div class="sub">Standalone simulation for vertical stator-frame robotic welding cell with CompactLogix I/O, hydraulics, CO₂, coolant, safety, weld-plane sequencing, CG/clamp calculations, and auto-cycle logic.</div>
+<div class="btns" style="margin-bottom:14px">
+<button class="primary" onclick="toggleAuto()"><span id="autoBtn">Start Auto Cycle</span></button>
+<button onclick="resetAll()">Reset Model</button>
+<button onclick="stepNextPlane()">Next Plane</button>
+</div>
+<div class="grid g5">
+<div class="card stat"><div class="lbl">Robot Readiness</div><div id="statReady" class="val">BLOCKED</div><div class="small">PLC permissive chain</div></div>
+<div class="card stat"><div class="lbl">Current Weld Plane</div><div id="statPlane" class="val">1</div><div id="statPlaneSub" class="small">Internal Tack Plane</div></div>
+<div class="card stat"><div class="lbl">Cycle Time Estimate</div><div id="statCycle" class="val">0 min</div><div class="small">Weld planes + indexing + cleaning</div></div>
+<div class="card stat"><div class="lbl">Clamp Design Force</div><div id="statClamp" class="val">0 kN</div><div class="small">Vertical restraint basis</div></div>
+<div class="card stat"><div class="lbl">CG / Rotation Penalty</div><div id="statCG" class="val">0 kN·rpm</div><div id="statCGSub" class="small">Total rotating mass 0 kg</div></div>
+</div>
+
+<div class="grid g3" style="margin-top:14px">
+<div class="card" style="grid-column:span 2">
+<div style="font-weight:700;margin-bottom:10px">Animated Cell Mimic</div>
+<svg viewBox="0 0 980 460" style="width:100%;height:auto;border:1px solid #d8e0ea;border-radius:16px;background:#fff">
+<rect x="10" y="20" width="960" height="420" rx="18" fill="#f8fafc" stroke="#cbd5e1"/>
+<rect x="50" y="70" width="170" height="300" rx="14" fill="#e2e8f0" stroke="#94a3b8"/>
+<text x="85" y="100" font-size="18" fill="#0f172a" font-weight="700">KUKA Robot Zone</text>
+<circle cx="130" cy="270" r="38" fill="#cbd5e1" stroke="#334155"/>
+<line x1="130" y1="270" x2="205" y2="220" stroke="#f59e0b" stroke-width="14" stroke-linecap="round"/>
+<line x1="205" y1="220" x2="275" y2="190" stroke="#f59e0b" stroke-width="12" stroke-linecap="round"/>
+<line id="robotTool" x1="275" y1="190" x2="330" y2="178" stroke="#f59e0b" stroke-width="10" stroke-linecap="round"/>
+<circle id="robotTip" cx="330" cy="178" r="10" fill="#0f172a"/>
+<text id="robotReadyText" x="65" y="392" font-size="13" fill="#334155">Robot ready: No</text>
+<rect x="340" y="82" width="500" height="280" rx="18" fill="#ffffff" stroke="#94a3b8"/>
+<text x="470" y="110" font-size="18" fill="#0f172a" font-weight="700">Vertical Rotary Positioner + Stator Fixture</text>
+<g id="rotorGroup" transform="translate(590 220) rotate(0)">
+<circle cx="0" cy="0" r="108" fill="#fef3c7" stroke="#a16207" stroke-width="8"/>
+<circle cx="0" cy="0" r="72" fill="#fff7ed" stroke="#a16207" stroke-width="6"/>
+<g stroke="#64748b" stroke-width="4">
+<line x1="72" y1="0" x2="104" y2="0"/><line x1="-72" y1="0" x2="-104" y2="0"/><line x1="0" y1="72" x2="0" y2="104"/><line x1="0" y1="-72" x2="0" y2="-104"/>
+<line x1="51" y1="51" x2="74" y2="74"/><line x1="-51" y1="51" x2="-74" y2="74"/><line x1="51" y1="-51" x2="74" y2="-74"/><line x1="-51" y1="-51" x2="-74" y2="-74"/>
+</g>
+<circle id="planeDot1" cx="88" cy="0" r="10" fill="#2563eb"/><circle id="planeDot2" cx="67" cy="56" r="6" fill="#7c3aed"/><circle id="planeDot3" cx="-30" cy="83" r="6" fill="#059669"/><circle id="planeDot4" cx="-83" cy="-30" r="6" fill="#ea580c"/><circle id="planeDot5" cx="15" cy="-87" r="6" fill="#dc2626"/><circle id="planeDot6" cx="76" cy="-44" r="6" fill="#0891b2"/>
+<rect x="-16" y="-124" width="32" height="22" rx="4" fill="#475569"/>
+<text id="cgText" x="-48" y="142" font-size="12" fill="#334155">CG offset: 120 mm</text>
+</g>
+<line id="laserLine" x1="330" y1="178" x2="458" y2="182" stroke="#94a3b8" stroke-width="4" stroke-dasharray="6 6"/>
+<circle id="laserDot" cx="458" cy="182" r="6" fill="#94a3b8"/>
+<text x="394" y="168" font-size="12" fill="#334155">Laser seam tracking</text>
+<rect id="fumeBox" x="856" y="92" width="82" height="54" rx="8" fill="#dcfce7" stroke="#94a3b8"/><text x="868" y="124" font-size="12">Fume Unit</text>
+<rect id="gasBox" x="856" y="162" width="82" height="54" rx="8" fill="#dbeafe" stroke="#94a3b8"/><text x="872" y="194" font-size="12">CO₂ + Heater</text>
+<rect id="coolantBox" x="856" y="232" width="82" height="54" rx="8" fill="#dbeafe" stroke="#94a3b8"/><text x="869" y="264" font-size="12">Coolant</text>
+<rect id="hydBox" x="58" y="122" width="130" height="76" rx="10" fill="#dcfce7" stroke="#94a3b8"/><text x="70" y="145" font-size="13">Hydraulic Power Pack</text><text id="hydText" x="70" y="168" font-size="12">Pressure: 115 bar</text><text id="hydPumpText" x="70" y="188" font-size="12">Pump: Running</text>
+<rect id="magBox" x="52" y="210" width="140" height="54" rx="10" fill="#fef3c7" stroke="#94a3b8"/><text x="74" y="242" font-size="13">Magnetic Clamps</text>
+<rect id="safetyBox" x="52" y="290" width="140" height="58" rx="10" fill="#dcfce7" stroke="#94a3b8"/><text x="77" y="315" font-size="13">Safety Chain</text><text x="71" y="336" font-size="12">Curtain / Door / E-Stop</text>
+</svg>
+<div class="legend" style="margin:12px 0 8px">
+<span><i class="dot" style="background:#2563eb"></i>Internal Tack</span><span><i class="dot" style="background:#7c3aed"></i>Internal Structural</span><span><i class="dot" style="background:#059669"></i>Left Side</span><span><i class="dot" style="background:#ea580c"></i>Right Side</span><span><i class="dot" style="background:#dc2626"></i>Top/Cross Member</span><span><i class="dot" style="background:#0891b2"></i>Terminal Box</span>
+</div>
+<div class="planes">
+<div class="plane" id="planeCard1"><b>1. Internal Tack Plane</b><div class="small">0° · 8 min</div></div>
+<div class="plane" id="planeCard2"><b>2. Internal Structural</b><div class="small">40° · 14 min</div></div>
+<div class="plane" id="planeCard3"><b>3. Left Side Structural</b><div class="small">110° · 12 min</div></div>
+<div class="plane" id="planeCard4"><b>4. Right Side Structural</b><div class="small">200° · 12 min</div></div>
+<div class="plane" id="planeCard5"><b>5. Top / Cross Member</b><div class="small">280° · 15 min</div></div>
+<div class="plane" id="planeCard6"><b>6. Terminal Box / Local</b><div class="small">330° · 9 min</div></div>
+</div>
+</div>
+
+<div class="card">
+<div style="font-weight:700;margin-bottom:10px">Model Controls</div>
+<div class="row"><span>Part mass: <b id="partMassLbl">2500</b> kg</span></div><input id="partMass" type="range" min="1200" max="4000" step="50" value="2500" oninput="updateUI()">
+<div class="row"><span>Fixture mass: <b id="fixtureMassLbl">900</b> kg</span></div><input id="fixtureMass" type="range" min="300" max="1800" step="50" value="900" oninput="updateUI()">
+<div class="row"><span>CG offset: <b id="cgLbl">120</b> mm</span></div><input id="cgOffset" type="range" min="0" max="350" step="5" value="120" oninput="updateUI()">
+<div class="row"><span>Support share: <b id="supportLbl">92</b>%</span></div><input id="supportShare" type="range" min="60" max="99" step="1" value="92" oninput="updateUI()">
+<div class="row"><span>Hydraulic pressure: <b id="hydLbl">115</b> bar</span></div><input id="hydPressure" type="range" min="60" max="140" step="1" value="115" oninput="updateUI()">
+<div class="row"><span>CO₂ pressure: <b id="gasLbl">5.5</b> bar</span></div><input id="gasPressure" type="range" min="0" max="10" step="0.1" value="5.5" oninput="updateUI()">
+<div class="row"><span>Positioner speed: <b id="rpmLbl">0.22</b> rpm</span></div><input id="rpm" type="range" min="0.05" max="0.5" step="0.01" value="0.22" oninput="updateUI()">
+<div class="row"><span>Robot speed factor: <b id="robotSpeedLbl">100</b>%</span></div><input id="robotSpeed" type="range" min="60" max="130" step="5" value="100" oninput="updateUI()">
+</div>
+</div>
+
+<div class="grid g4" style="margin-top:14px">
+<div class="card"><div style="font-weight:700;margin-bottom:10px">Safety & Utility Permissives</div>
+<div class="row"><label>Part Present</label><input id="partPresent" type="checkbox" checked onchange="updateUI()"></div>
+<div class="row"><label>Door Closed</label><input id="doorClosed" type="checkbox" checked onchange="updateUI()"></div>
+<div class="row"><label>Safety Curtain Clear</label><input id="curtainClear" type="checkbox" checked onchange="updateUI()"></div>
+<div class="row"><label>E-Stop Healthy</label><input id="estopHealthy" type="checkbox" checked onchange="updateUI()"></div>
+<div class="row"><label>Fume Extraction OK</label><input id="fumeOk" type="checkbox" checked onchange="updateUI()"></div>
+<div class="row"><label>Oil Level OK</label><input id="oilLevelOk" type="checkbox" checked onchange="updateUI()"></div>
+<div class="row"><label>Coolant Pump</label><input id="coolantPump" type="checkbox" checked onchange="updateUI()"></div>
+<div class="row"><label>Coolant Flow OK</label><input id="coolantFlowOk" type="checkbox" checked onchange="updateUI()"></div>
+<div class="row"><label>CO₂ Heater</label><input id="co2Heater" type="checkbox" checked onchange="updateUI()"></div>
+<div class="row"><label>Gas Valve Enabled</label><input id="gasValve" type="checkbox" checked onchange="updateUI()"></div>
+<div class="row"><label>Hydraulic Pump</label><input id="hydPump" type="checkbox" checked onchange="updateUI()"></div>
+<div class="row"><label>Magnetic Clamp Enable</label><input id="magClamp" type="checkbox" checked onchange="updateUI()"></div>
+</div>
+<div class="card"><div style="font-weight:700;margin-bottom:10px">Fault Injection</div>
+<div class="row"><label>Fire Alarm</label><input id="fireAlarm" type="checkbox" onchange="updateUI()"></div>
+<div class="row"><label>Gas Leak</label><input id="gasLeak" type="checkbox" onchange="updateUI()"></div>
+<div class="row"><label>Gun Collision</label><input id="gunCollision" type="checkbox" onchange="updateUI()"></div>
+<div class="row"><label>Robot Fault</label><input id="robotFault" type="checkbox" onchange="updateUI()"></div>
+<div class="small" style="margin-top:10px">Any active fault removes robot permissive and pauses the weld sequence.</div></div>
+<div class="card"><div style="font-weight:700;margin-bottom:10px">Cycle Progress</div>
+<div id="tagReady" class="tag bad">Robot Blocked</div> <div id="tagBusy" class="tag warn">Robot Idle</div> <div id="tagWeld" class="tag warn">Weld Disabled</div>
+<div style="margin-top:12px" class="small">Plane progress</div><div class="progress"><div id="bar" class="bar"></div></div><div class="small" id="progLbl" style="margin-top:6px">0%</div>
+<div class="small" style="margin-top:10px">Estimated completion: <b id="estLbl">0 min</b></div></div>
+<div class="card"><div style="font-weight:700;margin-bottom:10px">Engineering Validation</div>
+<div class="row"><span>Part weight force</span><b id="valWeight">0 kN</b></div>
+<div class="row"><span>Unsupported vertical load</span><b id="valUnsupported">0 kN</b></div>
+<div class="row"><span>Design clamp force</span><b id="valDesignForce">0 kN</b></div>
+<div class="row"><span>CG eccentric torque</span><b id="valTorque">0 kN·m</b></div>
+<div class="small" style="margin-top:10px">Basis: vertical stator mounting with hard supports, hydraulic restraint, and safety factor.</div></div>
+</div>
+
+<div class="grid g3" style="margin-top:14px">
+<div class="card"><div style="font-weight:700;margin-bottom:10px">Alarm Console</div><div id="alarmList"></div></div>
+<div class="card"><div style="font-weight:700;margin-bottom:10px">Utility States</div>
+<div class="row"><span>Hydraulics</span><b id="utilHyd">0 bar</b></div><div class="row"><span>CO₂</span><b id="utilGas">0 bar</b></div><div class="row"><span>Coolant</span><b id="utilCool">FAULT</b></div><div class="row"><span>Fume Unit</span><b id="utilFume">STOP</b></div>
+</div>
+<div class="card"><div style="font-weight:700;margin-bottom:10px">Robot Handshake</div>
+<div class="small">PLC → Robot: <b>Cycle Start, Fixture Ready, Weld Enable, Safety OK</b></div>
+<div class="small" style="margin-top:8px">Robot → PLC: <b>Robot Ready, Busy, Fault, Weld Complete</b></div>
+<div class="small" style="margin-top:8px">Vision → PLC: <b>Seam Found, Tracking Active, Sensor Fault</b></div>
+<div class="small" style="margin-top:8px">Welder → PLC: <b>Arc On, Arc Fault, Gas Fault</b></div></div>
+</div>
+
+<div class="grid g2" style="margin-top:14px">
+<div class="card"><div style="font-weight:700;margin-bottom:10px">CompactLogix Digital Inputs</div><div class="tableWrap"><table id="diTable"><thead><tr><th>Tag</th><th>Description</th><th>Type</th><th>Value</th></tr></thead><tbody></tbody></table></div></div>
+<div class="card"><div style="font-weight:700;margin-bottom:10px">CompactLogix Digital Outputs</div><div class="tableWrap"><table id="doTable"><thead><tr><th>Tag</th><th>Description</th><th>Type</th><th>Value</th></tr></thead><tbody></tbody></table></div></div>
+</div>
+<div class="footer">This simulator is a concept-level digital twin for engineering validation, quotation support, and customer presentation. It explains weld-plane indexing, clamping philosophy, cycle-time logic, safety permissives, gas/coolant/hydraulic interlocks, and CompactLogix I/O behavior for the stator-frame robotic welding station.</div>
+</div>
+
+<script>
+const planes=[{id:1,name:'Internal Tack Plane',angle:0,weldMin:8},{id:2,name:'Internal Structural Plane',angle:40,weldMin:14},{id:3,name:'Left Side Structural Plane',angle:110,weldMin:12},{id:4,name:'Right Side Structural Plane',angle:200,weldMin:12},{id:5,name:'Top / Cross Member Plane',angle:280,weldMin:15},{id:6,name:'Terminal Box / Local Features',angle:330,weldMin:9}];
+const diRows=[['Part_Present','Workpiece loaded'],['Clamp_Main_A','Main clamp A closed'],['Clamp_Main_B','Main clamp B closed'],['Clamp_Side_A','Side clamp A closed'],['Clamp_Side_B','Side clamp B closed'],['Clamp_Process_A','Process clamp A closed'],['Clamp_Process_B','Process clamp B closed'],['Mag_Clamp_FB','Magnetic clamp feedback'],['Hydraulic_Pressure_OK','Hydraulic pressure healthy'],['Oil_Level_OK','Hydraulic oil level normal'],['Coolant_Flow_OK','Torch cooling flow'],['Gas_Pressure_OK','CO₂ pressure healthy'],['Safety_Curtain_Clear','Safety curtain clear'],['Door_Safety_OK','Door closed'],['EStop_OK','Emergency stop healthy'],['Fume_Extraction_OK','Fume extraction healthy'],['Fire_Alarm','Fire alarm'],['Gas_Leak_Alarm','Gas leak alarm'],['Gun_Collision','Welding gun collision'],['Robot_Ready','Robot ready'],['Robot_Busy','Robot busy'],['Robot_Fault','Robot fault'],['Vision_Seam_Found','Vision seam found']];
+const doRows=[['Hydraulic_Pump_Start','Hydraulic power pack'],['Clamp_Close_Cmd','Clamp close command'],['Clamp_Open_Cmd','Clamp open command'],['Mag_Clamp_Enable','Magnetic clamp enable'],['Coolant_Pump_Start','Coolant pump'],['CO2_Heater_Enable','Gas heater'],['Gas_Valve_Enable','Gas valve'],['Torch_Cleaner_Start','Torch cleaner'],['Robot_Cycle_Start','Robot cycle start'],['Weld_Enable','Weld enable'],['Alarm_Tower','Alarm tower'],['Fire_Siren','Fire siren']];
+let currentPlane=0, progress=0, autoRun=false, robotBusy=false, timer=null;
+function num(id){return parseFloat(document.getElementById(id).value)} function chk(id){return document.getElementById(id).checked}
+function calcState(){const s={}; s.partMass=num('partMass'); s.fixtureMass=num('fixtureMass'); s.cgOffset=num('cgOffset'); s.supportShare=num('supportShare'); s.hydPressure=num('hydPressure'); s.gasPressure=num('gasPressure'); s.rpm=num('rpm'); s.robotSpeed=num('robotSpeed'); ['partPresent','doorClosed','curtainClear','estopHealthy','fumeOk','oilLevelOk','coolantPump','coolantFlowOk','co2Heater','gasValve','hydPump','magClamp','fireAlarm','gasLeak','gunCollision','robotFault'].forEach(k=>s[k]=chk(k)); s.hydPressureOk=s.hydPump&&s.hydPressure>=100&&s.oilLevelOk; s.gasPressureOk=s.gasValve&&s.gasPressure>=3.5&&!s.gasLeak; s.safetyOk=s.doorClosed&&s.curtainClear&&s.estopHealthy&&!s.fireAlarm; s.clampOk=s.hydPressureOk&&s.magClamp; s.visionFound=s.partPresent&&!s.robotFault; s.robotReady=s.partPresent&&s.clampOk&&s.hydPressureOk&&s.coolantPump&&s.coolantFlowOk&&s.gasPressureOk&&s.safetyOk&&s.fumeOk&&!s.gunCollision&&!s.robotFault; s.weldEnable=s.robotReady&&autoRun; const g=9.81, weightN=s.partMass*g, unsupportedN=weightN*(1-s.supportShare/100), mu=0.2, sf=2; s.weightKN=weightN/1000; s.unsupportedKN=unsupportedN/1000; s.designClampKN=(unsupportedN/mu*sf)/1000; s.totalMass=s.partMass+s.fixtureMass; s.eccTorqueKNm=(s.totalMass*9.81*(s.cgOffset/1000))/1000; s.cgPenalty=s.eccTorqueKNm*s.rpm; const weldMin=planes.reduce((a,p)=>a+p.weldMin,0), rotMin=planes.length*(2.4/Math.max(s.rpm,0.08)), speedFactor=100/s.robotSpeed; s.cycleTimeMin=Math.round(weldMin*speedFactor+rotMin+17); s.alarms=[]; if(!s.partPresent)s.alarms.push('Part not present'); if(!s.hydPressureOk)s.alarms.push('Hydraulic pressure low / oil issue'); if(!s.gasPressureOk)s.alarms.push('CO₂ pressure low or gas leak'); if(!s.coolantFlowOk||!s.coolantPump)s.alarms.push('Torch cooling fault'); if(!s.doorClosed)s.alarms.push('Safety door open'); if(!s.curtainClear)s.alarms.push('Safety curtain blocked'); if(!s.estopHealthy)s.alarms.push('Emergency stop active'); if(!s.fumeOk)s.alarms.push('Fume extraction fault'); if(s.fireAlarm)s.alarms.push('Fire alarm active'); if(s.gunCollision)s.alarms.push('Gun collision detected'); if(!s.clampOk)s.alarms.push('Clamp circuit not healthy'); if(s.robotFault)s.alarms.push('Robot fault present'); return s;}
+function renderIO(s){const di={Part_Present:+s.partPresent,Clamp_Main_A:+s.clampOk,Clamp_Main_B:+s.clampOk,Clamp_Side_A:+s.clampOk,Clamp_Side_B:+s.clampOk,Clamp_Process_A:+s.clampOk,Clamp_Process_B:+s.clampOk,Mag_Clamp_FB:+s.magClamp,Hydraulic_Pressure_OK:+s.hydPressureOk,Oil_Level_OK:+s.oilLevelOk,Coolant_Flow_OK:+s.coolantFlowOk,Gas_Pressure_OK:+s.gasPressureOk,Safety_Curtain_Clear:+s.curtainClear,Door_Safety_OK:+s.doorClosed,EStop_OK:+s.estopHealthy,Fume_Extraction_OK:+s.fumeOk,Fire_Alarm:+s.fireAlarm,Gas_Leak_Alarm:+s.gasLeak,Gun_Collision:+s.gunCollision,Robot_Ready:+s.robotReady,Robot_Busy:+robotBusy,Robot_Fault:+s.robotFault,Vision_Seam_Found:+s.visionFound};
+const d0={Hydraulic_Pump_Start:+s.hydPump,Clamp_Close_Cmd:+s.clampOk,Clamp_Open_Cmd:+(!s.clampOk),Mag_Clamp_Enable:+s.magClamp,Coolant_Pump_Start:+s.coolantPump,CO2_Heater_Enable:+s.co2Heater,Gas_Valve_Enable:+s.gasValve,Torch_Cleaner_Start:+(autoRun&&progress>92),Robot_Cycle_Start:+autoRun,Weld_Enable:+s.weldEnable,Alarm_Tower:+(s.alarms.length>0),Fire_Siren:+s.fireAlarm};
+document.querySelector('#diTable tbody').innerHTML=diRows.map(r=>`<tr><td>${r[0]}</td><td>${r[1]}</td><td>DI</td><td><b>${di[r[0]]??0}</b></td></tr>`).join('');
+document.querySelector('#doTable tbody').innerHTML=doRows.map(r=>`<tr><td>${r[0]}</td><td>${r[1]}</td><td>DO</td><td><b>${d0[r[0]]??0}</b></td></tr>`).join('');}
+function updateUI(){const s=calcState(); ['partMass','fixtureMass','cgOffset','supportShare','hydPressure','gasPressure','rpm','robotSpeed'].forEach(id=>document.getElementById(id+'Lbl')&&(document.getElementById(id+'Lbl').textContent=(id==='gasPressure'||id==='rpm'?num(id).toFixed(id==='rpm'?2:1):num(id)))); document.getElementById('statReady').textContent=s.robotReady?'READY':'BLOCKED'; document.getElementById('statReady').className='val '+(s.robotReady?'good':'bad'); document.getElementById('statPlane').textContent=planes[currentPlane].id; document.getElementById('statPlaneSub').textContent=planes[currentPlane].name; document.getElementById('statCycle').textContent=s.cycleTimeMin+' min'; document.getElementById('statClamp').textContent=s.designClampKN.toFixed(1)+' kN'; document.getElementById('statClamp').className='val '+(s.designClampKN<180?'good':'warn'); document.getElementById('statCG').textContent=s.cgPenalty.toFixed(1)+' kN·rpm'; document.getElementById('statCG').className='val '+(s.cgOffset<=150?'good':'warn'); document.getElementById('statCGSub').textContent='Total rotating mass '+s.totalMass+' kg';
+document.getElementById('tagReady').className='tag '+(s.robotReady?'ok':'bad'); document.getElementById('tagReady').textContent=s.robotReady?'Robot Ready':'Robot Blocked'; document.getElementById('tagBusy').className='tag '+(robotBusy?'ok':'warn'); document.getElementById('tagBusy').textContent=robotBusy?'Robot Busy':'Robot Idle'; document.getElementById('tagWeld').className='tag '+(s.weldEnable?'ok':'warn'); document.getElementById('tagWeld').textContent=s.weldEnable?'Weld Enabled':'Weld Disabled';
+document.getElementById('bar').style.width=progress+'%'; document.getElementById('progLbl').textContent=progress+'%'; document.getElementById('estLbl').textContent=s.cycleTimeMin+' min'; document.getElementById('valWeight').textContent=s.weightKN.toFixed(1)+' kN'; document.getElementById('valUnsupported').textContent=s.unsupportedKN.toFixed(1)+' kN'; document.getElementById('valDesignForce').textContent=s.designClampKN.toFixed(1)+' kN'; document.getElementById('valTorque').textContent=s.eccTorqueKNm.toFixed(1)+' kN·m';
+document.getElementById('utilHyd').textContent=s.hydPressure+' bar'; document.getElementById('utilGas').textContent=s.gasPressure.toFixed(1)+' bar'; document.getElementById('utilCool').textContent=s.coolantFlowOk&&s.coolantPump?'FLOW OK':'FAULT'; document.getElementById('utilFume').textContent=s.fumeOk?'RUN':'STOP';
+document.getElementById('robotTool').setAttribute('stroke',robotBusy?'#ef4444':'#f59e0b'); document.getElementById('robotTip').setAttribute('fill',s.gunCollision?'#dc2626':'#0f172a'); document.getElementById('robotReadyText').textContent='Robot ready: '+(s.robotReady?'Yes':'No'); document.getElementById('hydBox').setAttribute('fill',s.hydPressureOk?'#dcfce7':'#fee2e2'); document.getElementById('hydText').textContent='Pressure: '+s.hydPressure+' bar'; document.getElementById('hydPumpText').textContent='Pump: '+(s.hydPump?'Running':'Stopped'); document.getElementById('gasBox').setAttribute('fill',s.gasPressureOk?'#dbeafe':'#fee2e2'); document.getElementById('coolantBox').setAttribute('fill',s.coolantFlowOk&&s.coolantPump?'#dbeafe':'#fee2e2'); document.getElementById('fumeBox').setAttribute('fill',s.fumeOk?'#dcfce7':'#fee2e2'); document.getElementById('magBox').setAttribute('fill',s.magClamp?'#fef3c7':'#f8fafc'); document.getElementById('safetyBox').setAttribute('fill',s.safetyOk?'#dcfce7':'#fee2e2'); document.getElementById('laserLine').setAttribute('stroke',s.visionFound?'#22c55e':'#94a3b8'); document.getElementById('laserDot').setAttribute('fill',s.visionFound?'#22c55e':'#94a3b8'); document.getElementById('cgText').textContent='CG offset: '+s.cgOffset+' mm'; document.getElementById('rotorGroup').setAttribute('transform',`translate(590 220) rotate(${planes[currentPlane].angle+progress*0.2})`);
+for(let i=1;i<=6;i++){document.getElementById('planeCard'+i).classList.toggle('active',i-1===currentPlane); document.getElementById('planeDot'+i).setAttribute('r',i-1===currentPlane?10:6)}
+const a=document.getElementById('alarmList'); a.innerHTML=s.alarms.length? s.alarms.map(x=>`<div class='alarm'>${x}</div>`).join('') : `<div class='okline'>No active alarms</div>`;
+renderIO(s); document.getElementById('autoBtn').textContent=autoRun?'Pause Auto Cycle':'Start Auto Cycle';
+if(autoRun&&!s.robotReady){autoRun=false;robotBusy=false;if(timer){clearInterval(timer);timer=null;}document.getElementById('autoBtn').textContent='Start Auto Cycle';}}
+function tick(){const s=calcState(); if(!autoRun||!s.robotReady)return; robotBusy=true; progress+=2; if(progress>=100){progress=0; if(currentPlane<planes.length-1){currentPlane+=1}else{autoRun=false;robotBusy=false;if(timer){clearInterval(timer);timer=null;} alert('Welding cycle complete')}} updateUI();}
+function toggleAuto(){autoRun=!autoRun; if(autoRun){const s=calcState(); if(!s.robotReady){autoRun=false;updateUI();alert('System not ready for auto cycle');return} if(timer)clearInterval(timer); timer=setInterval(tick,130)} else {robotBusy=false;if(timer){clearInterval(timer);timer=null;}} updateUI();}
+function stepNextPlane(){currentPlane=(currentPlane+1)%planes.length; progress=0; updateUI();}
+function resetAll(){document.getElementById('partMass').value=2500; document.getElementById('fixtureMass').value=900; document.getElementById('cgOffset').value=120; document.getElementById('supportShare').value=92; document.getElementById('hydPressure').value=115; document.getElementById('gasPressure').value=5.5; document.getElementById('rpm').value=0.22; document.getElementById('robotSpeed').value=100; ['partPresent','doorClosed','curtainClear','estopHealthy','fumeOk','oilLevelOk','coolantPump','coolantFlowOk','co2Heater','gasValve','hydPump','magClamp'].forEach(id=>document.getElementById(id).checked=true); ['fireAlarm','gasLeak','gunCollision','robotFault'].forEach(id=>document.getElementById(id).checked=false); currentPlane=0; progress=0; autoRun=false; robotBusy=false; if(timer){clearInterval(timer);timer=null;} updateUI();}
+updateUI();
+</script>
+</body></html>
